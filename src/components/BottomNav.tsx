@@ -1,7 +1,7 @@
-import { BasketIcon, CalendarIcon, MealIcon, PlantIcon } from './icons';
+import { ActivityIcon, BasketIcon, CalendarIcon, MealIcon, PlantIcon } from './icons';
 import { cn } from '../lib/cn';
 
-export type TabKey = 'grocery' | 'meals' | 'week' | 'garden';
+export type TabKey = 'grocery' | 'meals' | 'week' | 'garden' | 'fitness';
 
 type BottomNavProps = {
   activeTab: TabKey;
@@ -12,7 +12,8 @@ const tabs: Array<{ key: TabKey; label: string; icon: typeof BasketIcon }> = [
   { key: 'grocery', label: 'Grocery', icon: BasketIcon },
   { key: 'meals', label: 'Meals', icon: MealIcon },
   { key: 'week', label: 'Week', icon: CalendarIcon },
-  { key: 'garden', label: 'Garden', icon: PlantIcon }
+  { key: 'garden', label: 'Garden', icon: PlantIcon },
+  { key: 'fitness', label: 'Fitness', icon: ActivityIcon }
 ];
 
 export const BottomNav = ({ activeTab, onChange }: BottomNavProps) => {

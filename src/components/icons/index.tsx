@@ -40,6 +40,12 @@ export const PlantIcon = (props: SVGProps<SVGSVGElement>) => (
   </svg>
 );
 
+export const ActivityIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg viewBox="0 0 24 24" {...baseProps} {...props}>
+    <path d="M3 12h4l3-7 4 14 3-7h4" />
+  </svg>
+);
+
 export const SparkleIcon = (props: SVGProps<SVGSVGElement>) => (
   <svg viewBox="0 0 24 24" {...baseProps} {...props}>
     <path d="M12 3l1.6 3.9L18 8l-4.4 1.1L12 13l-1.6-3.9L6 8l4.4-1.1L12 3z" />

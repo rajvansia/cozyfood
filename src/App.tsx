@@ -5,6 +5,7 @@ import { GroceryPage } from './pages/GroceryPage';
 import { MealsPage } from './pages/MealsPage';
 import { WeekPlannerPage } from './pages/WeekPlannerPage';
 import { GardenPage } from './pages/GardenPage';
+import { FitnessPage } from './pages/FitnessPage';
 import { useAppState } from './lib/useAppState';
 import { PinGate, isPinUnlocked } from './components/PinGate';
 
@@ -67,6 +68,7 @@ const App = () => {
             onDelete={appState.deletePlant}
           />
         )}
+        {activeTab === 'fitness' && <FitnessPage />}
       </main>
       <BottomNav activeTab={activeTab} onChange={setActiveTab} />
     </div>
