@@ -38,6 +38,11 @@ const defaultPresets: IntervalPreset[] = [
 
 const presetsStorageKey = 'cozyfood.fitness.presets';
 
+const getAudioContextConstructor = () => {
+  const safariWindow = window as Window & { webkitAudioContext?: typeof AudioContext };
+  return window.AudioContext ?? safariWindow.webkitAudioContext;
+};
+
 const isIntervalPreset = (value: unknown): value is IntervalPreset => {
   if (!value || typeof value !== 'object') return false;
   const preset = value as Partial<IntervalPreset>;
@@ -89,6 +94,7 @@ export const FitnessPage = () => {
   const [beepEnabled, setBeepEnabled] = useState(true);
   const [presetEditor, setPresetEditor] = useState<PresetEditorState | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
+  const lastSpokenPhaseRef = useRef<'work' | 'rest' | null>(null);
   const [timer, setTimer] = useState<TimerState>({
     remaining: initialPreset.minutes * 60,
     phase: 'work',
@@ -136,10 +142,12 @@ export const FitnessPage = () => {
 
   useEffect(() => {
     if (!timer.running || !voiceEnabled || !('speechSynthesis' in window)) return undefined;
+    if (lastSpokenPhaseRef.current === timer.phase) return undefined;
 
     window.speechSynthesis.cancel();
     const announcement = new SpeechSynthesisUtterance(timer.phase === 'work' ? 'Work' : 'Rest');
     window.speechSynthesis.speak(announcement);
+    lastSpokenPhaseRef.current = timer.phase;
 
     return () => window.speechSynthesis.cancel();
   }, [timer.running, timer.phase, voiceEnabled]);
@@ -219,9 +227,19 @@ export const FitnessPage = () => {
   };
 
   const startOrResume = () => {
-    if (beepEnabled && window.AudioContext) {
-      audioContextRef.current ??= new AudioContext();
+    const AudioContextConstructor = getAudioContextConstructor();
+    if (beepEnabled && AudioContextConstructor) {
+      audioContextRef.current ??= new AudioContextConstructor();
       void audioContextRef.current.resume();
+    }
+
+    if (voiceEnabled && 'speechSynthesis' in window) {
+      const phaseToAnnounce = timer.remaining === 0 ? 'work' : timer.phase;
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(
+        new SpeechSynthesisUtterance(phaseToAnnounce === 'work' ? 'Work' : 'Rest')
+      );
+      lastSpokenPhaseRef.current = phaseToAnnounce;
     }
 
     if (timer.remaining === 0) {
@@ -434,8 +452,9 @@ export const FitnessPage = () => {
               className="h-4 w-4 accent-leaf"
               checked={beepEnabled}
               onChange={(event) => {
-                if (event.target.checked && window.AudioContext) {
-                  audioContextRef.current ??= new AudioContext();
+                const AudioContextConstructor = getAudioContextConstructor();
+                if (event.target.checked && AudioContextConstructor) {
+                  audioContextRef.current ??= new AudioContextConstructor();
                   void audioContextRef.current.resume();
                 }
                 setBeepEnabled(event.target.checked);
