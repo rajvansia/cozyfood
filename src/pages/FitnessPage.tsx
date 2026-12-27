@@ -82,6 +82,12 @@ const formatTime = (seconds: number) => {
   return `${minutes}:${remainder}`;
 };
 
+const selectEnglishVoice = (voices: SpeechSynthesisVoice[]) =>
+  voices.find((voice) => /^en-US$/i.test(voice.lang) && voice.default) ??
+  voices.find((voice) => /^en(-|_)/i.test(voice.lang) && voice.default) ??
+  voices.find((voice) => /^en(-|_)/i.test(voice.lang)) ??
+  voices.find((voice) => voice.default);
+
 const initialPreset = defaultPresets[1];
 
 export const FitnessPage = () => {
@@ -93,6 +99,7 @@ export const FitnessPage = () => {
   const [voiceEnabled, setVoiceEnabled] = useState(false);
   const [beepEnabled, setBeepEnabled] = useState(true);
   const [voiceTestStatus, setVoiceTestStatus] = useState('');
+  const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [presetEditor, setPresetEditor] = useState<PresetEditorState | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const lastSpokenPhaseRef = useRef<'work' | 'rest' | null>(null);
@@ -111,6 +118,16 @@ export const FitnessPage = () => {
       // Storage may be unavailable in private browsing contexts.
     }
   }, [presets]);
+
+  useEffect(() => {
+    if (!('speechSynthesis' in window)) return;
+
+    const synthesis = window.speechSynthesis;
+    const refreshVoices = () => setAvailableVoices(synthesis.getVoices());
+    refreshVoices();
+    synthesis.addEventListener('voiceschanged', refreshVoices);
+    return () => synthesis.removeEventListener('voiceschanged', refreshVoices);
+  }, []);
 
   useEffect(() => {
     if (!timer.running) return undefined;
@@ -148,11 +165,15 @@ export const FitnessPage = () => {
 
     window.speechSynthesis.resume();
     const announcement = new SpeechSynthesisUtterance(timer.phase === 'work' ? 'Work' : 'Rest');
-    announcement.lang = 'en-US';
+    const voice = selectEnglishVoice(window.speechSynthesis.getVoices().length
+      ? window.speechSynthesis.getVoices()
+      : availableVoices);
+    announcement.lang = voice?.lang ?? 'en-US';
     announcement.volume = 1;
+    if (voice) announcement.voice = voice;
     window.speechSynthesis.speak(announcement);
     lastSpokenPhaseRef.current = timer.phase;
-  }, [timer.running, timer.phase, timer.remaining, voiceEnabled]);
+  }, [timer.running, timer.phase, timer.remaining, voiceEnabled, availableVoices]);
 
   useEffect(() => {
     if (!voiceEnabled && 'speechSynthesis' in window) window.speechSynthesis.cancel();
@@ -198,11 +219,16 @@ export const FitnessPage = () => {
     window.speechSynthesis.cancel();
     window.speechSynthesis.resume();
     const announcement = new SpeechSynthesisUtterance('Voice test. Work. Rest.');
-    announcement.lang = 'en-US';
+    const voices = window.speechSynthesis.getVoices();
+    const voice = selectEnglishVoice(voices.length ? voices : availableVoices);
+    announcement.lang = voice?.lang ?? 'en-US';
     announcement.volume = 1;
+    if (voice) announcement.voice = voice;
     announcement.onstart = () => {
       if (voiceTestTimeoutRef.current !== null) window.clearTimeout(voiceTestTimeoutRef.current);
-      setVoiceTestStatus('Safari started voice playback.');
+      setVoiceTestStatus(
+        `Safari started voice playback using ${voice?.name ?? 'the system default'} (${voice?.lang ?? 'voice not listed'}).`
+      );
     };
     announcement.onerror = (event) => {
       if (voiceTestTimeoutRef.current !== null) window.clearTimeout(voiceTestTimeoutRef.current);
@@ -212,7 +238,11 @@ export const FitnessPage = () => {
       if (voiceTestTimeoutRef.current !== null) window.clearTimeout(voiceTestTimeoutRef.current);
     };
 
-    setVoiceTestStatus('Asking Safari to play the voice test...');
+    setVoiceTestStatus(
+      voices.length || availableVoices.length
+        ? `Requesting voice test with ${voice?.name ?? 'the system default'}...`
+        : 'No system voices are listed yet; requesting the system default voice...'
+    );
     window.speechSynthesis.speak(announcement);
     voiceTestTimeoutRef.current = window.setTimeout(() => {
       setVoiceTestStatus('Safari did not confirm voice playback.');
