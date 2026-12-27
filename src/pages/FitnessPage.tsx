@@ -141,29 +141,50 @@ export const FitnessPage = () => {
   }, [timer.running, onSeconds, offSeconds]);
 
   useEffect(() => {
-    if (!timer.running || !voiceEnabled || !('speechSynthesis' in window)) return undefined;
+    if (!('speechSynthesis' in window)) return;
+    if (!timer.running || !voiceEnabled) {
+      if (!voiceEnabled || timer.remaining === 0) window.speechSynthesis.cancel();
+      return;
+    }
     if (lastSpokenPhaseRef.current === timer.phase) return undefined;
 
-    window.speechSynthesis.cancel();
+    window.speechSynthesis.resume();
     const announcement = new SpeechSynthesisUtterance(timer.phase === 'work' ? 'Work' : 'Rest');
+    announcement.lang = 'en-US';
+    announcement.volume = 1;
     window.speechSynthesis.speak(announcement);
     lastSpokenPhaseRef.current = timer.phase;
+  }, [timer.running, timer.phase, timer.remaining, voiceEnabled]);
 
-    return () => window.speechSynthesis.cancel();
-  }, [timer.running, timer.phase, voiceEnabled]);
+  const playBeep = () => {
+    const AudioContextConstructor = getAudioContextConstructor();
+    if (!AudioContextConstructor) return;
+
+    audioContextRef.current ??= new AudioContextConstructor();
+    const audioContext = audioContextRef.current;
+    const play = () => {
+      const oscillator = audioContext.createOscillator();
+      const volume = audioContext.createGain();
+      oscillator.type = 'sine';
+      oscillator.frequency.value = 880;
+      volume.gain.value = 0.2;
+      oscillator.connect(volume);
+      volume.connect(audioContext.destination);
+      oscillator.start();
+      oscillator.stop(audioContext.currentTime + 0.18);
+    };
+
+    if (audioContext.state === 'running') {
+      play();
+    } else {
+      void audioContext.resume().then(() => {
+        if (audioContext.state === 'running') play();
+      }).catch(() => undefined);
+    }
+  };
 
   useEffect(() => {
-    const audioContext = audioContextRef.current;
-    if (!timer.running || !beepEnabled || timer.phaseRemaining !== 5 || !audioContext) return;
-
-    const oscillator = audioContext.createOscillator();
-    const volume = audioContext.createGain();
-    oscillator.frequency.value = 880;
-    volume.gain.value = 0.08;
-    oscillator.connect(volume);
-    volume.connect(audioContext.destination);
-    oscillator.start();
-    oscillator.stop(audioContext.currentTime + 0.12);
+    if (timer.running && beepEnabled && timer.phaseRemaining === 5) playBeep();
   }, [timer.running, timer.phaseRemaining, beepEnabled]);
 
   const selectPreset = (preset: IntervalPreset) => {
@@ -236,9 +257,11 @@ export const FitnessPage = () => {
     if (voiceEnabled && 'speechSynthesis' in window) {
       const phaseToAnnounce = timer.remaining === 0 ? 'work' : timer.phase;
       window.speechSynthesis.cancel();
-      window.speechSynthesis.speak(
-        new SpeechSynthesisUtterance(phaseToAnnounce === 'work' ? 'Work' : 'Rest')
-      );
+      window.speechSynthesis.resume();
+      const announcement = new SpeechSynthesisUtterance(phaseToAnnounce === 'work' ? 'Work' : 'Rest');
+      announcement.lang = 'en-US';
+      announcement.volume = 1;
+      window.speechSynthesis.speak(announcement);
       lastSpokenPhaseRef.current = phaseToAnnounce;
     }
 
@@ -462,6 +485,9 @@ export const FitnessPage = () => {
             />
             Beep at 5 seconds
           </label>
+          <Button type="button" size="sm" variant="ghost" onClick={playBeep}>
+            Test sound
+          </Button>
         </div>
       </Card>
 
