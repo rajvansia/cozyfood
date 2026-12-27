@@ -90,11 +90,13 @@ export const FitnessPage = () => {
   const [onSeconds, setOnSeconds] = useState(initialPreset.onSeconds);
   const [offSeconds, setOffSeconds] = useState(initialPreset.offSeconds);
   const [minutes, setMinutes] = useState(initialPreset.minutes);
-  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [voiceEnabled, setVoiceEnabled] = useState(false);
   const [beepEnabled, setBeepEnabled] = useState(true);
+  const [voiceTestStatus, setVoiceTestStatus] = useState('');
   const [presetEditor, setPresetEditor] = useState<PresetEditorState | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const lastSpokenPhaseRef = useRef<'work' | 'rest' | null>(null);
+  const voiceTestTimeoutRef = useRef<number | null>(null);
   const [timer, setTimer] = useState<TimerState>({
     remaining: initialPreset.minutes * 60,
     phase: 'work',
@@ -141,11 +143,7 @@ export const FitnessPage = () => {
   }, [timer.running, onSeconds, offSeconds]);
 
   useEffect(() => {
-    if (!('speechSynthesis' in window)) return;
-    if (!timer.running || !voiceEnabled) {
-      if (!voiceEnabled || timer.remaining === 0) window.speechSynthesis.cancel();
-      return;
-    }
+    if (!('speechSynthesis' in window) || !timer.running || !voiceEnabled) return;
     if (lastSpokenPhaseRef.current === timer.phase) return undefined;
 
     window.speechSynthesis.resume();
@@ -155,6 +153,10 @@ export const FitnessPage = () => {
     window.speechSynthesis.speak(announcement);
     lastSpokenPhaseRef.current = timer.phase;
   }, [timer.running, timer.phase, timer.remaining, voiceEnabled]);
+
+  useEffect(() => {
+    if (!voiceEnabled && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+  }, [voiceEnabled]);
 
   const playBeep = () => {
     const AudioContextConstructor = getAudioContextConstructor();
@@ -181,6 +183,41 @@ export const FitnessPage = () => {
         if (audioContext.state === 'running') play();
       }).catch(() => undefined);
     }
+  };
+
+  const testVoice = () => {
+    if (!('speechSynthesis' in window)) {
+      setVoiceTestStatus('Speech is not supported by this browser.');
+      return;
+    }
+
+    if (voiceTestTimeoutRef.current !== null) {
+      window.clearTimeout(voiceTestTimeoutRef.current);
+    }
+
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.resume();
+    const announcement = new SpeechSynthesisUtterance('Voice test. Work. Rest.');
+    announcement.lang = 'en-US';
+    announcement.volume = 1;
+    announcement.onstart = () => {
+      if (voiceTestTimeoutRef.current !== null) window.clearTimeout(voiceTestTimeoutRef.current);
+      setVoiceTestStatus('Safari started voice playback.');
+    };
+    announcement.onerror = (event) => {
+      if (voiceTestTimeoutRef.current !== null) window.clearTimeout(voiceTestTimeoutRef.current);
+      setVoiceTestStatus(`Safari could not play voice: ${event.error}.`);
+    };
+    announcement.onend = () => {
+      if (voiceTestTimeoutRef.current !== null) window.clearTimeout(voiceTestTimeoutRef.current);
+    };
+
+    setVoiceTestStatus('Asking Safari to play the voice test...');
+    window.speechSynthesis.speak(announcement);
+    voiceTestTimeoutRef.current = window.setTimeout(() => {
+      setVoiceTestStatus('Safari did not confirm voice playback.');
+      voiceTestTimeoutRef.current = null;
+    }, 4000);
   };
 
   useEffect(() => {
@@ -469,6 +506,9 @@ export const FitnessPage = () => {
             />
             Voice cues: work / rest
           </label>
+          <Button type="button" size="sm" variant="ghost" onClick={testVoice}>
+            Test voice
+          </Button>
           <label className="inline-flex items-center gap-2">
             <input
               type="checkbox"
@@ -489,6 +529,11 @@ export const FitnessPage = () => {
             Test sound
           </Button>
         </div>
+        {voiceTestStatus && (
+          <p className="mt-3 text-sm text-ink/70" role="status" aria-live="polite">
+            {voiceTestStatus}
+          </p>
+        )}
       </Card>
 
       <Card className={`text-center ${timer.phase === 'work' ? 'bg-mint/80' : 'bg-peach/70'}`}>
